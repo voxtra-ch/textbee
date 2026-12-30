@@ -12,6 +12,14 @@ COPY package.json pnpm-lock.yaml ./
 # Install dependencies
 RUN pnpm install --frozen-lockfile
 
+# The sources, with only the settings the pages are built with. NEXT_PUBLIC_* ends up in
+# the browser anyway. The rest of .env is secrets, which the container gets when it
+# starts (env_file in docker-compose.yaml), so none is left in the image, and a new
+# secret does not make Docker build the pages again.
+FROM node:22-alpine AS source
+COPY . /source
+RUN cd /source && touch .env && { grep '^NEXT_PUBLIC_' .env > .env.public || true; } && mv .env.public .env
+
 # Stage 2: Builder
 FROM node:22-alpine AS builder
 WORKDIR /app
@@ -24,7 +32,7 @@ RUN corepack enable && corepack prepare pnpm@9.15.0 --activate
 COPY --from=deps /app/node_modules ./node_modules
 
 # Copy all files
-COPY . .
+COPY --from=source /source ./
 
 # Set environment variables for building
 ENV NEXT_TELEMETRY_DISABLED 1
